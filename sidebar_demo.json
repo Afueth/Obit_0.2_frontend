@@ -1,0 +1,28 @@
+{
+    "user": {
+        "name": "",
+        "base_immage": "",
+        "role": "",
+        "unit": "",
+        "bureau": ""
+    },
+    "permission": [
+        {
+            "tag_title": "",
+            "icon": "",
+            "item":[
+                {
+                    "title":"",
+                    "urll":"",
+                    "icon":""
+                },
+                {
+                    "title":"",
+                    "url":"",
+                    "icon":""
+                }
+            ]
+        }
+    
+    ]
+}
