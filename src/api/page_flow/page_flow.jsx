@@ -1,7 +1,7 @@
 /*
  Created on 05-03-2025
  Project: frontend
- Author: Donis Abraham
+ Author: Afueth Thomas
 */
 
 import axios from "axios";

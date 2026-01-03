@@ -9,7 +9,8 @@ import { API_BASE_URL } from "@/configs/config.jsx";
 
 export default async function CreateStory(data) {
     try {
-        const response = await axios.post(`${API_BASE_URL}/api/create_story`,data,{
+        console.log("create story: ", data)
+        const response = await axios.post(`${API_BASE_URL}/api/create_story`, data, {
             headers: {
                 "Content-Type": "application/json",
             },

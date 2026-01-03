@@ -52,7 +52,7 @@ export default function Roles_manager() {
   const staticSections = [
     {
       title: "Managements",
-      items: ["Units", "Bureau", "Users", "Places", "Roles Manager", "App Settings", "Mail Router", "Scribus Manager"],
+      items: ["Units", "Bureau", "Users", "Places", "Roles Manager", "App Settings", "Mail Router", "Scribus Manager", "Neighbor Config"],
     },
     {
       title: "Stories",
@@ -61,8 +61,7 @@ export default function Roles_manager() {
     { title: "Photos", items: ["Pending"] },
     { title: "House Keeping", items: ["Archived Stories", "Archive Management"] },
     { title: "Positions", items: ["Manage Positions"] },
-    { title: "Pages", items: ["Page Flow","Page Preview"] },
-    { title: "Others", items: ["Global Approval", "Unit Approval"] },
+    { title: "Pages", items: ["Page Flow","Page Preview", "Advertisements","OK Flow Rules","Page Flow Rules"] },
   ];
 
   const sectionIcons = {
@@ -431,6 +430,10 @@ export default function Roles_manager() {
       "Scribus Manager": "/scribus_manager",
       "Global Approval": "/global_approval",
       "Unit Approval": "/unit_approval",
+      "Advertisements":"/advertisements",
+      "Neighbor Config":"/neighbor_config",
+      "OK Flow Rules":"/ok_flow_rules",
+      "Page Flow Rules":"/page_flow_rules",
     };
     return urlMap[itemTitle] || null;
   };

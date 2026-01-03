@@ -33,8 +33,11 @@ const System_logs = lazy(() => import('../pages/SystemAuditLogs.jsx'));
 const Places = lazy(()=>import("../pages/Places.jsx"))
 const Error = lazy(()=>import('@/utils/Error/Error.jsx'))
 const PagePreview = lazy(() => import('../pages/PagePreview.jsx'));
-const Advertisement = lazy(() => import('../pages/Advertisement.jsx'));
+const Advertisements = lazy(() => import('../pages/Advertisement.jsx'));
 const UpdateStory = lazy(() => import('../pages/Update_Story.jsx'));
+const NeighborConfig = lazy(() => import('../pages/NeighborConfig.jsx'));
+const PageFlowRules = lazy(() => import('../pages/Page_flow_rules.jsx'));
+const OKFlowRules = lazy(() => import('../pages/OK_flow_rules.jsx'));
 
 export const routesConfig = [
     {
@@ -170,7 +173,27 @@ export const routesConfig = [
         element: (
             <ProtectedRoute>
                 <DashboardIndex>
-                    <Advertisement />
+                    <Advertisements />
+                </DashboardIndex>
+            </ProtectedRoute>
+        ),
+    },
+    {
+        path: '/page_flow_rules',
+        element: (
+            <ProtectedRoute>
+                <DashboardIndex>
+                    <PageFlowRules />
+                </DashboardIndex>
+            </ProtectedRoute>
+        ),
+    },
+    {
+        path: '/ok_flow_rules',
+        element: (
+            <ProtectedRoute>
+                <DashboardIndex>
+                    <OKFlowRules />
                 </DashboardIndex>
             </ProtectedRoute>
         ),
@@ -261,6 +284,16 @@ export const routesConfig = [
             <ProtectedRoute>
                 <DashboardIndex>
                     <Mail_server />
+                </DashboardIndex>
+            </ProtectedRoute>
+        ),
+    },
+    {
+        path: '/neighbor_config',
+        element: (
+            <ProtectedRoute>
+                <DashboardIndex>
+                    <NeighborConfig />
                 </DashboardIndex>
             </ProtectedRoute>
         ),

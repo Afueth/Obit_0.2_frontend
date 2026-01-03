@@ -1,736 +1,466 @@
 /*
  Created on 03-02-2025
  Project: frontend
- Author: Donis Abraham
+ Author: Afueth Thomas
+ (Workers-only RabbitMQ / PageFlow management console + Hosts view)
 */
-import {Button} from "@/components/ui/button";
-import {
-    Card,
-    CardContent,
 
-} from "@/components/ui/card";
-import {Input} from "@/components/ui/input";
-import {Label} from "@/components/ui/label";
-import {Tabs, TabsContent, TabsList, TabsTrigger} from "@/components/ui/tabs";
+import { useEffect, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+
 import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@/components/ui/table";
+
 import {
-    GitGraphIcon,
-    MonitorIcon,
-    PenIcon, SaveAllIcon,
-    TrashIcon,
-    UploadCloudIcon,
-    UploadIcon
+  ActivityIcon,
+  RefreshCwIcon,
+  ServerIcon,
+  GitGraphIcon,
+  MonitorIcon,
+  Trash2Icon,
 } from "lucide-react";
-import {
-    Sheet,
-    SheetContent,
-    SheetHeader,
-    SheetTitle,
-    SheetTrigger,
-} from "@/components/ui/sheet";
 
-import {Separator} from "@/components/ui/separator.jsx";
-import {useEffect, useState} from "react";
-import MonacoEditor from "@monaco-editor/react";
-import AddVm from "@/api/Scribus_Manager/AddVm.jsx";
-import {toast} from "@/hooks/use-toast.jsx";
-import GetVM from "@/api/Scribus_Manager/getVm.jsx";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from "@/components/ui/dialog"
-import deleteVm from "@/api/Scribus_Manager/DeleteVm.jsx";
-import updateVm from "@/api/Scribus_Manager/UpdateVm.jsx";
-import pyscripter from "@/api/Scribus_Manager/Pyscripter.jsx";
-import getScript from "@/api/Scribus_Manager/getScript.jsx";
-import scribuslogo from "@/assets/images/scribus.png"
+import { Separator } from "@/components/ui/separator.jsx";
+import { toast } from "@/hooks/use-toast.jsx";
+
+import getWorkers from "@/api/Scribus_Manager/getWorkers.jsx";
 import start_xdvc from "@/api/Scribus_Manager/start_xdvc.jsx";
-import PyScripterOK from "@/api/Scribus_Manager/cfgScripter.jsx";
-import getScriptOk from "@/api/Scribus_Manager/getcfg.jsx";
-import UploadTempates from "@/api/uploadTemplate/uploadTempates.jsx";
-import {
-    CustomPopover,
-    CustomPopoverTrigger,
-    CustomPopoverContent,
-    CustomPopoverClose
-} from "@/components/customPopover"
+import axios from "axios";
+import { API_BASE_URL } from "@/configs/config";
+
+// ⚠️ Adjust this to your real XDVC port if different
+const DEFAULT_XDVC_PORT = 8080;
+
+// Single queue name used everywhere
+const PAGEFLOW_QUEUE = "pageflow_jobs";
+
+// ⚠️ IMPORTANT: list all Scribus hosts you want to always display
+const SCRIBUS_HOSTS = [
+  "172.30.0.153",
+  "172.30.0.154",
+];
+
 export default function ScribusManager() {
+  const [workers, setWorkers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [lastRefresh, setLastRefresh] = useState(null);
 
-    const [pyscript, setPyScript] = useState(null);
-    const [pyscriptok, setPyScriptok] = useState(null);
-    const [theme, setTheme] = useState(null);
-    const [VMname, setVMName] = useState(null);
-    const [VMip, setVMip] = useState(null);
-    const [VMPort, setVMPort] = useState(null);
-    const [servers, setServers] = useState([]);
-    const [open, setOpen] = useState(false);
-    const [selectedServer, setSelectedServer] = useState({});
-    const [deleteServer, setDeleteServer] = useState(false);
-    const [server_console, setConsole] = useState({});
+  const loadWorkers = async (showToast = false) => {
+    try {
+      setLoading(true);
 
-    const TemplateNameOdd = "TemplateOdd.sla"
-    const TemplateNameEven = "TemplateEven.sla"
+      // We always use the single PageFlow queue
+      const data = await getWorkers(PAGEFLOW_QUEUE);
 
-    const [TemplateOdd, setTemplateOdd] = useState('');
-    const [TemplateEven, setTemplateEven] = useState('');
+      // API already returns only currently active workers (based on heartbeat)
+      setWorkers(Array.isArray(data) ? data : []);
+      setLastRefresh(new Date());
 
-
-
-
-    const handleUploadTemplate = async () => {
-        try {
-            let formData = new FormData();
-
-            if (TemplateOdd) {
-                formData.append("template_name", TemplateNameOdd);
-                formData.append("file", TemplateOdd);
-            }
-            if (TemplateEven) {
-                formData.append("template_name", TemplateNameEven);
-                formData.append("file", TemplateEven);
-            }
-
-            formData.append("created_by", localStorage.getItem("access_token"));
-            const response = await UploadTempates(formData);
-            const statusCode = response?.status_code;
-
-            switch (statusCode) {
-                case 200:
-                    setTemplateEven(null)
-                    setTemplateOdd(null)
-                    toast({
-                        title: "Success",
-                        description: response?.details || "unknown!",
-                        status: "success",
-                        duration: 3000,
-                        isClosable: true,
-                    });
-                    break;
-
-                case 500:
-                    toast({
-                        title: "Info",
-                        description: response?.details || "unknown!",
-                        status: "info",
-                        duration: 3000,
-                        isClosable: true,
-                    });
-                    break;
-
-                default:
-                    throw new Error(response?.details || "unknown!");
-            }
-
-        } catch (error) {
-            console.error('Upload error:', error);
-        }
-    };
-
-
-
-
-    useEffect(() => {
-        if (selectedServer) {
-            setVMName(selectedServer.VM_name || "");
-            setVMip(selectedServer.VM_ip || "");
-            setVMPort(selectedServer.VM_port || "");
-        }
-    }, [selectedServer]);
-
-    useEffect(() => {
-        const theme = localStorage.getItem("dark_theme");
-        if (theme) {
-            setTheme("vs-dark");
-        } else {
-            setTheme("light");
-        }
-    }, [])
-
-    const handlePyScriptOk = async () => {
-        try {
-            const new_script = {
-                VMScriptok: pyscriptok,
-                created_by: localStorage.getItem("access_token"),
-            }
-            await PyScripterOK(new_script)
-            setTimeout(() => {
-                setOpen(false);
-                toast({
-                    title: "Success",
-                    description: "New Script Upload to all Scribus VM!",
-                    status: "success",
-                    duration: 3000,
-                    isClosable: true,
-                });
-            }, 500);
-
-        } catch (error) {
-            console.error("Error while adding VM:", error);
-            toast({
-                title: "Error",
-                description: "Failed to add VM. Please try again.",
-                status: "error",
-                duration: 3000,
-                isClosable: true,
-            });
-        }
+      if (showToast) {
+        toast({
+          title: "Workers refreshed",
+          description: `Loaded ${
+            Array.isArray(data) ? data.length : 0
+          } workers for queue "${PAGEFLOW_QUEUE}".`,
+        });
+      }
+    } catch (err) {
+      console.error("Failed to load workers:", err);
+      toast({
+        title: "Error",
+        description: "Failed to load workers list.",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
     }
+  };
 
-    const handlepyScript = async () => {
-        try {
-            const new_script = {
-                VMScript: pyscript,
-                created_by: localStorage.getItem("access_token"),
-            }
-            await pyscripter(new_script)
-            setTimeout(() => {
-                setOpen(false);
-                toast({
-                    title: "Success",
-                    description: "New Script Upload to all Scribus VM!",
-                    status: "success",
-                    duration: 3000,
-                    isClosable: true,
-                });
-            }, 500);
+  // Clear all tasks from RabbitMQ queue (pageflow_jobs only)
+  const clearAllTasks = async () => {
+    try {
+      setLoading(true);
+      const url = `${API_BASE_URL}/api/scribus-workers/clear-all`;
+      const res = await axios.post(url, {}, { timeout: 15000 });
 
+      if (res.data?.success) {
+        const cleared = res.data.cleared || {};
+        toast({
+          title: "Queue cleared",
+          description: `pageflow_jobs: ${cleared.pageflow_jobs ?? 0}`,
+        });
+      } else {
+        throw new Error(res.data?.error || "Failed to clear queue");
+      }
 
-        } catch (error) {
-            console.error("Error while adding VM:", error);
-            toast({
-                title: "Error",
-                description: "Failed to add VM. Please try again.",
-                status: "error",
-                duration: 3000,
-                isClosable: true,
-            });
-        }
+      // reload workers after clearing
+      await loadWorkers(false);
+    } catch (err) {
+      console.error("Failed to clear tasks:", err);
+      toast({
+        title: "Error clearing tasks",
+        description: err.message || "Unknown error while clearing tasks",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  // Initial load + polling every 5s
+  useEffect(() => {
+    loadWorkers(false);
+
+    const id = setInterval(() => loadWorkers(false), 5000);
+    return () => clearInterval(id);
+  }, []);
+
+  const getStatusBadgeClasses = (status, is_online) => {
+    if (!is_online || status === "offline") {
+      return "bg-red-100 text-red-700 border border-red-200";
+    }
+    if (status === "busy") {
+      return "bg-orange-100 text-orange-700 border border-orange-200";
+    }
+    if (status === "failed") {
+      return "bg-red-100 text-red-700 border border-red-200";
+    }
+    // idle / default
+    return "bg-green-100 text-green-700 border border-green-200";
+  };
+
+  const formatDateTime = (dtString) => {
+    if (!dtString) return "-";
+    try {
+      const d = new Date(dtString);
+      if (Number.isNaN(d.getTime())) return dtString;
+      return d.toLocaleString();
+    } catch {
+      return dtString;
+    }
+  };
+
+  // Helper: simple "online" detection from last_heartbeat (< 60s)
+  const isOnline = (lastHeartbeat) => {
+    if (!lastHeartbeat) return false;
+    const dt = new Date(lastHeartbeat);
+    if (Number.isNaN(dt.getTime())) return false;
+    return Date.now() - dt.getTime() < 60_000;
+  };
+
+  // -------- Hosts aggregation from workers + known hosts --------
+  // Start with all known hosts (always visible)
+  const hostSummaries = SCRIBUS_HOSTS.reduce((acc, host) => {
+    acc[host] = {
+      host,
+      workers: [],
+      busyCount: 0,
+      idleCount: 0,
+      currentJobs: [],
     };
-    useEffect(() => {
-        const get_vm = async () => {
-            try {
-                const data = await GetVM();
-                setServers(data);
-            } catch (error) {
-                console.error("Error fetching VMs:", error);
-            }
-        };
+    return acc;
+  }, {});
 
-        get_vm();
-    }, []);
-    useEffect(() => {
-        const getscript_cfg = async () => {
-            try {
-                const script_response = await getScript()
-                const ok_script_response = await getScriptOk()
-                setPyScript(script_response.script);
-                setPyScriptok(ok_script_response.script);
+  // Overlay with live workers data
+  workers.forEach((w) => {
+    const host = w.host || "unknown";
+    if (!hostSummaries[host]) {
+      hostSummaries[host] = {
+        host,
+        workers: [],
+        busyCount: 0,
+        idleCount: 0,
+        currentJobs: [],
+      };
+    }
+    hostSummaries[host].workers.push(w.worker_id);
+    if (w.status === "busy") hostSummaries[host].busyCount += 1;
+    if (w.status === "idle") hostSummaries[host].idleCount += 1;
+    if (w.current_job_id) hostSummaries[host].currentJobs.push(w.current_job_id);
+  });
 
-            } catch (error) {
-                console.error("Error fetching VMs:", error);
-            }
-        }
-        getscript_cfg();
+  const getHostStatus = (summary) => {
+    if (!summary) return "offline";
+    if (summary.busyCount > 0) return "busy";
+    if (summary.idleCount > 0) return "idle";
+    // Host known but no active workers => offline
+    return "offline";
+  };
 
-    }, []);
-    const handleAddVm = async () => {
-        if (!VMname || !VMip || !VMPort) {
-            toast({
-                title: "Warning",
-                description: "Please enter all details.",
-                status: "warning",
-                duration: 3000,
-                isClosable: true,
-            });
-            return;
-        }
-        try {
+  const getHostStatusBadgeClasses = (status) => {
+    if (status === "busy") {
+      return "bg-orange-100 text-orange-700 border border-orange-200";
+    }
+    if (status === "offline") {
+      return "bg-red-100 text-red-700 border border-red-200";
+    }
+    if (status === "idle") {
+      return "bg-green-100 text-green-700 border border-green-200";
+    }
+    return "bg-slate-100 text-slate-700 border border-slate-200";
+  };
 
-            const jsondata =
-            {
-                VM_name: VMname,
-                VM_ip: VMip,
-                VM_port: VMPort,
-                VM_status: 1,
-                created_by: localStorage.getItem("access_token"),
-            }
+  const handleHostTerminal = async (host) => {
+    try {
+      const xdvc_url = await start_xdvc(host, DEFAULT_XDVC_PORT);
+      if (!xdvc_url || !xdvc_url.xdvc_url) {
+        throw new Error("Invalid XDVC URL response");
+      }
+      window.open(xdvc_url.xdvc_url, "_blank");
+    } catch (err) {
+      console.error("Failed to open host terminal:", err);
+      toast({
+        title: "Error",
+        description: err.message || `Failed to open terminal for host ${host}`,
+        variant: "destructive",
+      });
+    }
+  };
 
-            const response = await AddVm(jsondata);
-            const vmData = response.find(item => item && item.status_code === 200);
-            if (vmData?.status_code === 200) {
-                setServers((prevServers) => [...prevServers, vmData?.data]);
-                setTimeout(() => {
-                    setOpen(false);
-                    toast({
-                        title: "Success",
-                        description: "VM Added Successfully!",
-                        status: "success",
-                        duration: 3000,
-                        isClosable: true,
-                    });
-                }, 500);
-                setVMName(null);
-                setVMip(null);
-                setVMPort(null);
-            }
+  // Build ordered list of hosts to display:
+  // 1) known hosts in SCRIBUS_HOSTS, 2) any extra hosts discovered from workers
+  const extraHosts = Object.keys(hostSummaries).filter(
+    (h) => !SCRIBUS_HOSTS.includes(h)
+  );
+  const allHostsInOrder = [...SCRIBUS_HOSTS, ...extraHosts];
 
+  return (
+    <div className="w-full h-full flex flex-col gap-2">
+      <Card className="w-full">
+        <CardContent className="flex flex-col gap-4 mt-3">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ActivityIcon className="h-5 w-5 text-primary" />
+              <span className="text-lg font-semibold">
+                Scribus Workers - Heart Beat
+              </span>
+            </div>
 
-        } catch (error) {
-            console.error("Error while adding VM:", error);
-            toast({
-                title: "Error",
-                description: "Failed to add VM. Please try again.",
-                status: "error",
-                duration: 3000,
-                isClosable: true,
-            });
-        }
-    };
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-xs text-muted-foreground">
+              {/* Queue label (single queue) */}
+              <div className="flex items-center gap-1">
+                <span className="mr-1">Queue:</span>
+                <span className="inline-flex items-center px-2 py-1 rounded-md bg-muted border text-[11px] font-semibold">
+                  PageFlow ({PAGEFLOW_QUEUE})
+                </span>
+              </div>
 
-    const handleUpdateVM = async () => {
-        if (!VMname || !VMip || !VMPort) {
-            toast({
-                title: "Warning",
-                description: "Please fill in all required fields.",
-                status: "warning",
-                duration: 3000,
-                isClosable: true,
-            });
-            return;
-        }
-        try {
-            const response = await updateVm({
-                VM_id: selectedServer.id,
-                VM_name: VMname,
-                VM_ip: VMip,
-                VM_port: VMPort,
-                VM_status: 1,
-                created_by: localStorage.getItem("access_token"),
-            });
-            setServers((prevServers) =>
-                prevServers.map((server) =>
-                    server.id === selectedServer.id ? response : server
-                )
-            );
-            setTimeout(() => {
-                setOpen(false);
-                toast({
-                    title: "Success",
-                    description: "VM updated successfully!",
-                    status: "success",
-                    duration: 3000,
-                    isClosable: true,
-                });
-            }, 500);
-            setVMName(null);
-            setVMip(null);
-            setVMPort(null);
-        } catch (error) {
-            console.error("Error while updating VM:", error);
-            toast({
-                title: "Error",
-                description: "Failed to update VM. Please try again.",
-                status: "error",
-                duration: 3000,
-                isClosable: true,
-            });
-        }
-    };
-    const handleDeleteServer = async () => {
-        try {
-            const response = await deleteVm(deleteServer.VM_ip);
-            if (!response) {
-                throw new Error("Failed to delete Scribus VM Setup");
-            }
-
-            setServers((prevServers) =>
-                prevServers.filter((server) => server.VM_ip !== deleteServer.VM_ip)
-            );
-            toast({
-                title: "Server Deleted",
-                description: "Successfully deleted Scribus VM",
-                status: "success",
-                duration: 3000,
-                isClosable: true,
-            });
-
-        } catch (error) {
-            console.error("Error deleting server:", error);
-
-            toast({
-                title: "Error",
-                description: "Failed to delete Scribus VM",
-                status: "error",
-                duration: 3000,
-                isClosable: true,
-            });
-        }
-    };
-    const handle_xdvc = async () => {
-        try {
-            if (!server_console?.VM_ip || !server_console?.VM_port) {
-                throw new Error("Missing VM IP or Port");
-            }
-
-
-            const ip = server_console.VM_ip;
-            const port = server_console.VM_port;
-
-            const xdvc_url = await start_xdvc(ip, port);
-
-            if (!xdvc_url) {
-                throw new Error("Invalid XDVC URL");
-            }
-            setConsole(null)
-            window.open(xdvc_url.xdvc_url, "_blank");
-
-        } catch (error) {
-            console.error("Failed to start Xdvc Console:", error);
-
-            toast({
-                title: "Error",
-                description: error.message || "Failed to start Xdvc Console",
-                status: "error",
-                duration: 3000,
-                isClosable: true,
-            });
-        }
-    };
-
-
-    return (
-        <div className="w-full h-full flex flex-col gap-2">
-            <Tabs defaultValue="scribus_server" className="w-full">
-                <TabsList className="flex flex-row gap-2 w-[500px]">
-                    <TabsTrigger value="template">Template Management</TabsTrigger>
-                    <TabsTrigger value="scribus_script">Scripts Management</TabsTrigger>
-                    <TabsTrigger value="scribus_server">Scribus Servers</TabsTrigger>
-                </TabsList>
-                <TabsContent value="template" className="w-full min-h-[800px]">
-                    <Card className="w-full flex justify-center">
-                        <CardContent className="flex w-[1000px] flex-row gap-2 mt-3">
-                            <div className="w-full flex flex-col h-[250px] border-2 rounded-lg">
-                                <div
-                                    className="flex justify-center text-primary-foreground items-center w-full h-[50px] bg-primary rounded-t-lg">
-                                    Obit ODD Template
-                                </div>
-                                <div className="w-full h-full flex gap-2 flex-row p-2">
-                                    <div className="w-[200px] h-full border-2 rounded-lg">
-                                        <img src={scribuslogo} alt="scribus logo"/>
-                                    </div>
-                                    <div className="w-full flex flex-col justify-between h-full p-6">
-                                        <div className="flex flex-col gap-2">
-                                            <Label
-                                                for="Template">Template: <span>{TemplateNameOdd}</span></Label>
-                                            <Label for="Template">Uploaded Date: <span>19-02-2025</span></Label>
-                                        </div>
-                                        <div className="flex flex-row gap-2 justify-end w-full">
-                                            <Sheet>
-                                                <SheetTrigger> <Button><UploadCloudIcon/>Upload</Button>
-                                                </SheetTrigger>
-                                                <SheetContent>
-                                                    <SheetHeader>
-                                                        <SheetTitle>Upload New Odd Template</SheetTitle>
-                                                        <div className="w-full h-full flex flex-col gap-3 justify-center">
-                                                            <img src={scribuslogo} alt="scribus logo"/>
-                                                            <span className="text-primary font-bold">Select a Scribus Template:</span>
-                                                            <Input type="file" accept=".sla"
-                                                                   onChange={(e) => setTemplateOdd(e.target.files[0])}/>
-                                                            <span
-                                                                className="text-red-900">Default FileName: {TemplateNameOdd}</span>
-                                                            <div className="w-full h-full flex flex-row-reverse">
-                                                                <Button onClick={handleUploadTemplate}><SaveAllIcon/>Submit</Button>
-
-                                                            </div>
-                                                        </div>
-                                                    </SheetHeader>
-                                                </SheetContent>
-                                            </Sheet>
-                                        </div>
-                                    </div>
-
-                                </div>
-                            </div>
-                            <div className="w-full flex flex-col h-[250px] border-2 rounded-lg">
-                                <div
-                                    className="flex justify-center text-primary-foreground items-center w-full h-[50px] bg-primary rounded-t-lg">
-                                    Obit EVEN Template
-                                </div>
-                                <div className="w-full h-full flex gap-2 flex-row p-2">
-                                    <div className="w-[200px] h-full border-2 rounded-lg">
-                                        <img src={scribuslogo} alt="scribus logo"/>
-                                    </div>
-                                    <div className="w-full flex flex-col justify-between h-full p-6">
-                                        <div className="flex flex-col gap-2">
-                                            <Label
-                                                for="Template">Template: <span>{TemplateNameEven}</span></Label>
-                                            <Label for="Template">Uploaded Date: <span>19-02-2025</span></Label>
-                                        </div>
-                                        <div className="flex flex-row gap-2 justify-end w-full">
-                                            <Sheet>
-                                                <SheetTrigger> <Button><UploadCloudIcon/>Upload</Button>
-                                                </SheetTrigger>
-                                                <SheetContent>
-                                                    <SheetHeader>
-                                                        <SheetTitle>Upload New Even Template</SheetTitle>
-                                                        <div className="w-full h-full flex flex-col gap-2 justify-center">
-                                                            <img src={scribuslogo} alt="scribus logo"/>
-                                                            <span className="text-primary font-bold">Select a Scribus Template:</span>
-                                                            <Input type="file" accept=".sla"
-                                                                   onChange={(e) => setTemplateEven(e.target.files[0])}/>
-                                                            <span
-                                                                className="text-red-900">Default FileName: {TemplateNameEven}</span>
-                                                            <div className="w-full h-full flex flex-row-reverse">
-                                                                <Button onClick={handleUploadTemplate}><SaveAllIcon/>Submit</Button>
-
-                                                            </div>
-                                                        </div>
-                                                    </SheetHeader>
-                                                </SheetContent>
-                                            </Sheet>
-                                        </div>
-                                    </div>
-
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                </TabsContent>
-                <TabsContent
-                    value="scribus_script"
+              <div className="flex items-center gap-2">
+                {lastRefresh && (
+                  <span>
+                    Last refresh: {lastRefresh.toLocaleTimeString()}
+                  </span>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => loadWorkers(true)}
+                  disabled={loading}
+                  className="flex items-center gap-1"
                 >
-                    <Tabs defaultValue="script1" className="w-full">
-                        <TabsList className="grid w-[400px] grid-cols-2">
-                            <TabsTrigger value="script1">unit_obit_script.py</TabsTrigger>
-                            <TabsTrigger value="script2">ok_obit_script.py</TabsTrigger>
-                        </TabsList>
-                        <TabsContent
-                            value="script1"
-                            className="w-full flex-col gap-2  p-2 min-h-[900px] border-2 rounded-lg"
-                        >
-                            <MonacoEditor
-                                height="620px"
-                                defaultLanguage="python"
-                                defaultValue={pyscript}
-                                theme={theme}
-                                onChange={(value) => setPyScript(value)}
-                            />
-                            <div className="flex flex-row mt-2 w-full gap-2 justify-end">
-                                <Button onClick={handlepyScript}>Upload</Button>
-                            </div>
-                        </TabsContent>
-                        <TabsContent
-                            value="script2"
-                            className="w-full flex-col gap-2  p-2 min-h-[900px] border-2 rounded-lg"
-                        >
-                            <MonacoEditor
-                                height="620px"
-                                defaultLanguage="python"
-                                defaultValue={pyscriptok}
-                                theme={theme}
-                                onChange={(value) => setPyScriptok(value)}
-                            />
-                            <div className="flex flex-row mt-2 w-full justify-end">
-                                <Button onClick={handlePyScriptOk}>Upload</Button>
-                            </div>
-                        </TabsContent>
-                    </Tabs>
-                </TabsContent>
-                <TabsContent
-                    value="scribus_server"
+                  <RefreshCwIcon
+                    className={`h-4 w-4 ${loading ? "animate-spin" : ""}`}
+                  />
+                  Refresh
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={clearAllTasks}
+                  disabled={loading}
+                  className="flex items-center gap-1"
                 >
-                    <div className="flex flex-col gap-2">
-                        <span className="text-center font-semibold text-lg">Scribus Servers</span>
-                        <div className="flex justify-center items-center flex-col w-full h-full">
-                            <div className="w-full h-[40px] flex flex-row justify-end">
-                                <Sheet open={open} onOpenChange={setOpen}>
-                                    <SheetTrigger><Button onClick={() => setOpen(true)}
-                                                          className="flex items-center gap-2 bg-primary text-primary-foreground">
-                                        <GitGraphIcon size={16}/>
-                                        Add Scribus VM
-                                    </Button></SheetTrigger>
-                                    <SheetContent className="w-[350px] min-h-[95vh] flex flex-col gap-2"
-                                                  side="right">
-                                        <SheetHeader>
-                                            <SheetTitle>Add New VM</SheetTitle>
-                                        </SheetHeader>
-                                        <Separator className="bg-primary"/>
-                                        <div className="w-full h-full p-2 flex flex-col gap-4">
-                                            <div className="w-full h-[40px] flex flex-col">
-                                                <Label>VM Name</Label>
-                                                <Input type="text" placeholder="Scribus VM Name" onChange={(e) => {
-                                                    setVMName(e.target.value)
-                                                }} required/>
-                                            </div>
-                                            <div className="w-full h-[40px] flex flex-col ">
-                                                <Label>VM IP</Label>
-                                                <Input type="text" placeholder="Ip address" onChange={(e) => {
-                                                    setVMip(e.target.value)
-                                                }} required/>
-                                            </div>
-                                            <div className="w-full h-[40px] flex flex-col">
-                                                <Label>VM Port</Label>
-                                                <Input type="text" placeholder="Port" onChange={(e) => {
-                                                    setVMPort(e.target.value)
-                                                }} required/>
-                                            </div>
+                  <Trash2Icon className="h-4 w-4" />
+                  Clear All Tasks
+                </Button>
+              </div>
+            </div>
+          </div>
 
-                                            <div className="w-full h-[40px] mt-[15px] flex flex-row justify-end">
-                                                <Button onClick={handleAddVm}>Add</Button>
-                                            </div>
-                                        </div>
-                                    </SheetContent>
-                                </Sheet>
-                            </div>
-                            <Table className="w-full">
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="text-start font-bold">Scribus Server</TableHead>
-                                        <TableHead className="text-center font-bold">IP</TableHead>
-                                        <TableHead className="text-center font-bold">Port</TableHead>
-                                        <TableHead className="text-center font-bold">Action</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {servers.length > 0 ? (
-                                        servers.map((server, index) => (
-                                            <TableRow key={index}>
-                                                <TableCell
-                                                    className="text-start font-medium">{server.VM_name}</TableCell>
-                                                <TableCell className="text-center">{server.VM_ip}</TableCell>
-                                                <TableCell className="text-center">{server.VM_port}</TableCell>
-                                                <TableCell className="flex justify-center flex-row gap-3">
-                                                    <Sheet>
-                                                        <SheetTrigger>
-                                                            <Button
-                                                                className="flex items-center gap-2 bg-primary text-primary-foreground">
-                                                                <GitGraphIcon size={16}/>
-                                                                Monitor
-                                                            </Button>
-                                                        </SheetTrigger>
-                                                        <SheetContent className="w-full min-h-[95vh]" side="bottom">
-                                                            <SheetHeader>
-                                                                <SheetTitle>Obit Flask Server Monitor</SheetTitle>
-                                                            </SheetHeader>
+          <Separator />
 
-                                                            <embed
-                                                                className="w-full h-[90vh] border-2 border-primary rounded-2xl"
-                                                                src={`http://${server.VM_ip}:${server.VM_port}`}
-                                                                type="text/html"
-                                                            />
-                                                        </SheetContent>
-                                                    </Sheet>
-                                                    <Dialog>
-                                                        <DialogTrigger asChild>
-                                                            <Button onClick={() => {
-                                                                setSelectedServer(server);
-                                                            }}>
-                                                                <PenIcon/> Edit
-                                                            </Button>
-                                                        </DialogTrigger>
-                                                        <DialogContent className="sm:max-w-[425px]">
-                                                            <DialogHeader>
-                                                                <DialogTitle>Scribus
-                                                                    Server {selectedServer.VM_name}</DialogTitle>
-                                                                <DialogDescription>
-                                                                    Scribus Server Details
-                                                                </DialogDescription>
-                                                            </DialogHeader>
-                                                            <div className="w-full h-full p-2 flex flex-col gap-4">
-                                                                <div className="w-full h-[40px] flex flex-col">
-                                                                    <Label>VM Name</Label>
-                                                                    <Input type="text" placeholder="Scribus VM Name"
-                                                                           value={VMname}
-                                                                           onChange={(e) => {
-                                                                               setVMName(e.target.value)
-                                                                           }} required/>
-                                                                </div>
-                                                                <div className="w-full h-[40px] flex flex-col ">
-                                                                    <Label>VM IP</Label>
-                                                                    <Input type="text" placeholder="Ip address"
-                                                                           value={VMip}
-                                                                           onChange={(e) => {
-                                                                               setVMip(e.target.value)
-                                                                           }} required/>
-                                                                </div>
-                                                                <div className="w-full h-[40px] flex flex-col">
-                                                                    <Label>VM Port</Label>
-                                                                    <Input type="text" placeholder="Port"
-                                                                           value={VMPort}
-                                                                           onChange={(e) => {
-                                                                               setVMPort(e.target.value)
-                                                                           }} required/>
-                                                                </div>
-                                                            </div>
-                                                            <DialogFooter>
-                                                                <div
-                                                                    className="w-full h-[40px] mt-[80px] flex flex-row justify-end">
-                                                                    <Button onClick={handleUpdateVM}><UploadIcon/>Update</Button>
-                                                                </div>
-                                                            </DialogFooter>
-                                                        </DialogContent>
-                                                    </Dialog>
-                                                    <CustomPopover>
-                                                        <CustomPopoverTrigger asChild>
-                                                            <Button onClick={() => setDeleteServer(server)}>
-                                                                <TrashIcon /> Delete
-                                                            </Button>
-                                                        </CustomPopoverTrigger>
-                                                        <CustomPopoverContent className="w-[350px]">
-                                                            <div className="space-y-2">
-                                                                <div className="text-lg font-semibold">
-                                                                    Scribus Server {selectedServer?.VM_name}
-                                                                </div>
-                                                                <div className="text-sm text-muted-foreground">
-                                                                    Do you want to delete the server forever?
-                                                                </div>
-                                                            </div>
-                                                            <div className="mt-4 flex justify-end space-x-2">
-                                                                <CustomPopoverClose asChild>
-                                                                    <Button variant="ghost">Cancel</Button>
-                                                                </CustomPopoverClose>
-                                                                <CustomPopoverClose asChild>
-                                                                    <Button onClick={handleDeleteServer} variant="destructive">
-                                                                        Delete
-                                                                    </Button>
-                                                                </CustomPopoverClose>
-                                                            </div>
-                                                        </CustomPopoverContent>
-                                                    </CustomPopover>
-                                                    <Button onClick={() => {
-                                                        setConsole(server);
-                                                        handle_xdvc();
-                                                    }}>
-                                                        <MonitorIcon/> Console
-                                                    </Button>
-                                                </TableCell>
-                                            </TableRow>))
-                                    ) : (<TableRow>
-                                        <TableCell colSpan="8" className="text-center py-4">
-                                            No matching records found.
-                                        </TableCell>
-                                    </TableRow>)
-                                    }
-                                </TableBody>
-                            </Table>
+          {/* ================== HOSTS SECTION ================== */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center gap-2 mb-1">
+              <ServerIcon className="h-4 w-4 text-primary" />
+              <span className="font-semibold text-base">Scribus Hosts</span>
+            </div>
+
+            <Table className="w-full">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="font-bold">Host</TableHead>
+                  <TableHead className="font-bold text-center">Status</TableHead>
+                  <TableHead className="font-bold text-center">Workers</TableHead>
+                  <TableHead className="font-bold text-center">
+                    Current Jobs
+                  </TableHead>
+                  <TableHead className="font-bold text-center">
+                    Terminal
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {allHostsInOrder.length > 0 ? (
+                  allHostsInOrder.map((host) => {
+                    const summary = hostSummaries[host];
+                    const hostStatus = getHostStatus(summary);
+                    const jobsLabel =
+                      summary && summary.currentJobs.length > 0
+                        ? summary.currentJobs.join(", ")
+                        : "-";
+                    const workerCount = summary ? summary.workers.length : 0;
+
+                    return (
+                      <TableRow key={host}>
+                        <TableCell className="text-xs sm:text-sm">
+                          <span className="inline-flex items-center gap-1">
+                            <ServerIcon className="h-3 w-3" />
+                            {host}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-center text-xs sm:text-sm">
+                          <span
+                            className={
+                              "inline-flex px-2 py-1 rounded-full text-[11px] font-semibold " +
+                              getHostStatusBadgeClasses(hostStatus)
+                            }
+                          >
+                            {hostStatus.charAt(0).toUpperCase() +
+                              hostStatus.slice(1)}
+                          </span>
+                        </TableCell>
+                        <TableCell className="text-center text-xs sm:text-sm">
+                          {workerCount}
+                        </TableCell>
+                        <TableCell className="text-center text-[11px] sm:text-xs">
+                          {jobsLabel}
+                        </TableCell>
+                        <TableCell className="text-center text-xs sm:text-sm">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={hostStatus === "offline"}
+                            onClick={() => handleHostTerminal(host)}
+                            className="flex items-center gap-1"
+                          >
+                            <MonitorIcon className="h-3 w-3" />
+                            Terminal
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={5} className="text-center py-4">
+                      No hosts configured.
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        Please configure <code>SCRIBUS_HOSTS</code> in
+                        ScribusManager.jsx.
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+
+          <Separator />
+
+          {/* ================== WORKERS TABLE ================== */}
+          <Table className="w-full">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="font-bold">Worker ID</TableHead>
+                <TableHead className="font-bold text-center">Host</TableHead>
+                <TableHead className="font-bold text-center">Queue</TableHead>
+                <TableHead className="font-bold text-center">Status</TableHead>
+                <TableHead className="font-bold text-center">
+                  Current Job
+                </TableHead>
+                <TableHead className="font-bold text-center">
+                  Last Heartbeat
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {workers.length > 0 ? (
+                workers.map((w) => {
+                  const online = isOnline(w.last_heartbeat);
+                  return (
+                    <TableRow key={w.worker_id}>
+                      <TableCell className="text-xs sm:text-sm">
+                        <div className="flex flex-col">
+                          <span className="font-mono break-all">
+                            {w.worker_id}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground flex items-center gap-1 mt-1">
+                            <GitGraphIcon className="h-3 w-3" />
+                            ID #{w.id ?? "-"}
+                          </span>
                         </div>
+                      </TableCell>
+                      <TableCell className="text-center text-xs sm:text-sm">
+                        <span className="inline-flex items-center gap-1">
+                          <ServerIcon className="h-3 w-3" />
+                          {w.host}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-center text-xs sm:text-sm">
+                        <span className="px-2 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                          {w.queue_name}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-center text-xs sm:text-sm">
+                        <span
+                          className={
+                            "inline-flex px-2 py-1 rounded-full text-[11px] font-semibold " +
+                            getStatusBadgeClasses(w.status, online)
+                          }
+                        >
+                          {w.status}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-center text-xs sm:text-sm">
+                        {w.current_job_id ? (
+                          <span className="font-mono break-all">
+                            {w.current_job_id}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">-</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-center text-[11px] sm:text-xs">
+                        {formatDateTime(w.last_heartbeat)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={6} className="text-center py-4">
+                    No workers currently active.
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      Start your PageFlow worker scripts on Scribus servers to
+                      see them here.
                     </div>
-                </TabsContent>
-            </Tabs>
-        </div>
-    );
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  );
 }
